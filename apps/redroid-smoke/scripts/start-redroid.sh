@@ -28,6 +28,8 @@ TIMEOUT=${REDROID_TIMEOUT:-240}
 SERIAL="localhost:$PORT"
 
 say() { printf 'redroid: %s\n' "$*" >&2; }
+# adb can block forever on a device that is still coming up, so every call is bounded.
+adb_t() { timeout 15 adb "$@"; }
 fail() { say "$*"; exit 1; }
 
 as_root() {
@@ -56,7 +58,7 @@ if ! has_binder; then
   has_binder || fail "kernel $(uname -r) has no binder, and the binder_linux module could not be loaded. Use a host whose kernel has CONFIG_ANDROID_BINDER_IPC (or the Rust binder) built in or as a module."
 fi
 
-adb disconnect "$SERIAL" >/dev/null 2>&1 || true
+adb_t disconnect "$SERIAL" >/dev/null 2>&1 || true
 docker rm -f "$NAME" >/dev/null 2>&1 || true
 
 say "starting $IMAGE as $NAME on port $PORT"
@@ -75,18 +77,22 @@ while :; do
     docker logs --tail 40 "$NAME" >&2 2>&1 || true
     fail "container $NAME exited during boot."
   fi
-  adb connect "$SERIAL" >/dev/null 2>&1 || true
-  booted=$(adb -s "$SERIAL" shell getprop sys.boot_completed 2>/dev/null | tr -d '\r' || true)
+  adb_t connect "$SERIAL" >/dev/null 2>&1 || true
+  booted=$(adb_t -s "$SERIAL" shell getprop sys.boot_completed 2>/dev/null | tr -d '\r' || true)
   [ "$booted" = 1 ] && break
-  if [ $(( $(date +%s) - start )) -ge "$TIMEOUT" ]; then
-    adb -s "$SERIAL" logcat -d -b crash 2>/dev/null | tail -40 >&2 || true
+  elapsed=$(( $(date +%s) - start ))
+  if [ "$elapsed" -ge "$TIMEOUT" ]; then
+    say "adb devices:"; adb_t devices >&2 2>&1 || true
+    say "container log:"; docker logs --tail 40 "$NAME" >&2 2>&1 || true
+    say "crash log:"; adb_t -s "$SERIAL" logcat -d -b crash 2>/dev/null | tail -40 >&2 || true
     fail "Android did not finish booting within ${TIMEOUT}s."
   fi
+  [ $(( elapsed % 30 )) -lt 3 ] && say "waiting for boot (${elapsed}s, sys.boot_completed='${booted}')"
   sleep 2
 done
 
 # The launcher can take a moment after boot_completed; wake and unlock the screen.
-adb -s "$SERIAL" shell input keyevent KEYCODE_WAKEUP >/dev/null 2>&1 || true
-adb -s "$SERIAL" shell wm dismiss-keyguard >/dev/null 2>&1 || true
+adb_t -s "$SERIAL" shell input keyevent KEYCODE_WAKEUP >/dev/null 2>&1 || true
+adb_t -s "$SERIAL" shell wm dismiss-keyguard >/dev/null 2>&1 || true
 say "booted in $(( $(date +%s) - start ))s"
 printf '%s\n' "$SERIAL"
