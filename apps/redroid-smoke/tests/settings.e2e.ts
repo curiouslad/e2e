@@ -10,8 +10,8 @@ import { statSync } from 'node:fs';
 import { test } from '@e2e-dev/mobile';
 import { expect } from 'e2e';
 
-// Settings search opens on top of Settings' own task, so a plain launch can
-// land on a screen an earlier test left. Each test starts Settings afresh.
+// Each test starts Settings afresh, so a screen an earlier test opened inside
+// Settings is gone.
 test.beforeEach(async ({ context, screen }) => {
   await context.openApp('com.android.settings', { relaunch: true });
   await expect(screen.getByText('Network & internet')).toBeVisible();
@@ -38,11 +38,14 @@ test.describe('redroid: driving the app', () => {
     await expect(screen.getByText('Network & internet')).toBeVisible();
   });
 
-  test('types into the Settings search field', async ({ screen }) => {
+  test('types into the Settings search field', async ({ context, screen }) => {
     await screen.getByText('Search settings').tap();
     const field = screen.getByTestId('android:id/search_src_text');
     await field.fill('battery');
     await expect(field).toHaveValue('battery');
+    // Search is its own app, so relaunching Settings would leave it on top.
+    await context.back();
+    await context.back();
   });
 
   test('takes a screenshot', async ({ app }) => {
