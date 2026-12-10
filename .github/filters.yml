@@ -40,6 +40,7 @@ mobile:
   - 'packages/limrun/**'
   - 'packages/github/**'
   - 'apps/mobile-benchmark/**'
+  - 'apps/redroid-smoke/**'
   - '.github/workflows/mobile.yml'
   - '.github/actions/expo-app/**'
 

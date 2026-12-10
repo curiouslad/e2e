@@ -1,0 +1,92 @@
+#!/bin/sh
+# Starts a redroid container (Android in Docker), waits for Android to finish
+# booting, and connects adb to it, so `agent-device devices` lists it and the
+# e2e mobile engine can drive it. Prints the adb serial on the last line.
+#
+# Every setting has a default and an environment variable:
+#   REDROID_IMAGE    redroid/redroid:15.0.0-latest
+#   REDROID_NAME     e2e-redroid       (the container name)
+#   REDROID_PORT     5555              (the host port adb connects to)
+#   REDROID_WIDTH    1080
+#   REDROID_HEIGHT   2400
+#   REDROID_DPI      420
+#   REDROID_TIMEOUT  240               (seconds to wait for the boot)
+#
+# The host kernel needs binder. The script loads the binder_linux module when
+# the kernel has no binder yet, which needs root (it uses sudo when it is not
+# root). Android 16 images also need /dev/ashmem, which current kernels no
+# longer ship, so the default image is Android 15.
+set -eu
+
+IMAGE=${REDROID_IMAGE:-redroid/redroid:15.0.0-latest}
+NAME=${REDROID_NAME:-e2e-redroid}
+PORT=${REDROID_PORT:-5555}
+WIDTH=${REDROID_WIDTH:-1080}
+HEIGHT=${REDROID_HEIGHT:-2400}
+DPI=${REDROID_DPI:-420}
+TIMEOUT=${REDROID_TIMEOUT:-240}
+SERIAL="localhost:$PORT"
+
+say() { printf 'redroid: %s\n' "$*" >&2; }
+fail() { say "$*"; exit 1; }
+
+as_root() {
+  if [ "$(id -u)" = 0 ]; then "$@"; else sudo -n "$@"; fi
+}
+
+if ! command -v adb >/dev/null 2>&1; then
+  for sdk in "${ANDROID_HOME:-}" "${ANDROID_SDK_ROOT:-}"; do
+    if [ -n "$sdk" ] && [ -x "$sdk/platform-tools/adb" ]; then PATH="$sdk/platform-tools:$PATH"; export PATH; break; fi
+  done
+fi
+command -v docker >/dev/null 2>&1 || fail 'docker is not on PATH.'
+command -v adb >/dev/null 2>&1 || fail 'adb is not on PATH. Install Android platform-tools, or set ANDROID_HOME.'
+
+# Binder: built into the kernel (binderfs or /dev/binder), or the binder_linux module.
+has_binder() { grep -qw binder /proc/filesystems 2>/dev/null || [ -e /dev/binder ]; }
+if ! has_binder; then
+  say 'the kernel has no binder yet; loading binder_linux'
+  as_root modprobe binder_linux devices=binder,hwbinder,vndbinder 2>/dev/null || {
+    # Ubuntu ships the module in linux-modules-extra.
+    if command -v apt-get >/dev/null 2>&1; then
+      as_root apt-get install -y -qq "linux-modules-extra-$(uname -r)" >/dev/null 2>&1 || true
+      as_root modprobe binder_linux devices=binder,hwbinder,vndbinder 2>/dev/null || true
+    fi
+  }
+  has_binder || fail "kernel $(uname -r) has no binder, and the binder_linux module could not be loaded. Use a host whose kernel has CONFIG_ANDROID_BINDER_IPC (or the Rust binder) built in or as a module."
+fi
+
+adb disconnect "$SERIAL" >/dev/null 2>&1 || true
+docker rm -f "$NAME" >/dev/null 2>&1 || true
+
+say "starting $IMAGE as $NAME on port $PORT"
+# gpu_mode=host renders with the host's software stack, so no GPU is needed;
+# use_memfd replaces /dev/ashmem, which current kernels no longer have.
+docker run -d --privileged --name "$NAME" -p "$PORT:5555" "$IMAGE" \
+  androidboot.redroid_width="$WIDTH" \
+  androidboot.redroid_height="$HEIGHT" \
+  androidboot.redroid_dpi="$DPI" \
+  androidboot.redroid_gpu_mode=host \
+  androidboot.use_memfd=true >/dev/null
+
+start=$(date +%s)
+while :; do
+  if ! docker ps -q --filter "name=^${NAME}\$" | grep -q .; then
+    docker logs --tail 40 "$NAME" >&2 2>&1 || true
+    fail "container $NAME exited during boot."
+  fi
+  adb connect "$SERIAL" >/dev/null 2>&1 || true
+  booted=$(adb -s "$SERIAL" shell getprop sys.boot_completed 2>/dev/null | tr -d '\r' || true)
+  [ "$booted" = 1 ] && break
+  if [ $(( $(date +%s) - start )) -ge "$TIMEOUT" ]; then
+    adb -s "$SERIAL" logcat -d -b crash 2>/dev/null | tail -40 >&2 || true
+    fail "Android did not finish booting within ${TIMEOUT}s."
+  fi
+  sleep 2
+done
+
+# The launcher can take a moment after boot_completed; wake and unlock the screen.
+adb -s "$SERIAL" shell input keyevent KEYCODE_WAKEUP >/dev/null 2>&1 || true
+adb -s "$SERIAL" shell wm dismiss-keyguard >/dev/null 2>&1 || true
+say "booted in $(( $(date +%s) - start ))s"
+printf '%s\n' "$SERIAL"

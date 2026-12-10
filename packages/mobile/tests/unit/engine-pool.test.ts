@@ -360,6 +360,13 @@ describe('prepare', () => {
     expect(flag.fake.lastArgs('devices.boot')).toEqual({ platform: 'android', serial: '1A2B3C4D' });
     vi.unstubAllEnvs();
 
+    // A device adb reaches over TCP, such as a redroid container, is listed under its `host:port` serial.
+    const tcp = harness({ device: 'localhost:5555', platform: 'android' });
+    tcp.fake.respond('devices.list', () => [...listed, { ...booted('localhost:5555', 'redroid15 x86 64', 'android'), kind: 'device' }]);
+    const { workers: tcpWorkers } = await tcp.prepare({ targetName: 'android' });
+    expect(tcp.fake.lastArgs('devices.boot')).toEqual({ platform: 'android', serial: 'localhost:5555' });
+    expect(driven(tcpWorkers)).toEqual(['localhost:5555']);
+
     // agent-device lists a shut-down AVD under its AVD name, which is no serial: it boots by name.
     const avd = harness({ device: 'Pixel_8_Pro', platform: 'android' });
     avd.fake.respond('devices.list', () => [...listed, { platform: 'android', id: 'Pixel_8_Pro', name: 'Pixel_8_Pro', kind: 'emulator', booted: false }]);

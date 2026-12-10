@@ -1,0 +1,20 @@
+{
+  "name": "@e2e-dev/redroid-smoke",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Smoke suite for the @e2e-dev/mobile engine on redroid, Android in a Docker container, against the AOSP Settings app every image ships",
+  "type": "module",
+  "scripts": {
+    "redroid:start": "sh scripts/start-redroid.sh",
+    "redroid:stop": "sh scripts/stop-redroid.sh",
+    "typecheck": "tsc --noEmit",
+    "test": "tsc --noEmit && node node_modules/e2e/dist/cli/bin.js run"
+  },
+  "devDependencies": {
+    "@e2e-dev/mobile": "workspace:*",
+    "@types/node": "26.6.11",
+    "ai": "7.1.1",
+    "e2e": "workspace:*",
+    "typescript": "7.0.2"
+  }
+}
