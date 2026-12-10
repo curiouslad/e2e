@@ -2,17 +2,31 @@ name: redroid
 
 # The @e2e-dev/mobile engine on redroid: Android 15 in a Docker container on
 # the runner's own kernel, which needs binder (the x64 Ubuntu runners ship
-# binder_linux) and no KVM or emulator. apps/redroid-smoke drives AOSP
-# Settings, which every image ships, so the job needs no app build. It runs
-# on a pull request that changes the suite, the mobile engine, or the runner,
-# and by hand from the Actions tab.
+# binder_linux; the start script loads it) and no KVM or emulator.
+# apps/redroid-smoke drives AOSP Settings, which every image ships, so the
+# job needs no app build. It runs on a pull request that can reach the
+# mobile engine, and by hand from the Actions tab.
+#
+# The paths mirror `mobile` in .github/filters.yml. A workflow-level filter
+# is fine here because no ruleset requires this job: a skipped run leaves no
+# check pending.
 on:
   pull_request:
     paths:
+      - '.github/actions/workspace-install/**'
+      - '.github/actions/node/**'
+      - 'packages/e2e/**'
+      - 'packages/core/**'
+      - 'packages/mobile/**'
+      - '!packages/*/tests/**'
+      - '!**/*.md'
+      - 'package.json'
+      - 'pnpm-lock.yaml'
+      - 'pnpm-workspace.yaml'
+      - 'tsconfig.base.json'
+      - 'turbo.json'
+      - 'scripts/**'
       - 'apps/redroid-smoke/**'
-      - 'packages/mobile/src/**'
-      - 'packages/core/src/**'
-      - 'packages/e2e/src/**'
       - '.github/workflows/redroid.yml'
   workflow_dispatch:
 

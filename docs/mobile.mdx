@@ -625,14 +625,14 @@ with agent-device's message.
 [redroid](https://github.com/remote-android/redroid-doc) runs Android in a
 Docker container on a Linux host, with no emulator and no KVM. The engine
 drives it like an Android phone that adb reaches over the network. Start the
-Android 15 image and connect adb to it:
+Android 15 image, wait for it to boot, and connect adb to it:
 
 ```bash
 docker run -d --privileged --name redroid -p 5555:5555 redroid/redroid:15.0.0-latest \
   androidboot.redroid_width=1080 androidboot.redroid_height=2400 androidboot.redroid_dpi=420 \
   androidboot.redroid_gpu_mode=auto androidboot.use_memfd=true
+docker exec redroid sh -c 'until [ "$(getprop sys.boot_completed)" = 1 ]; do sleep 2; done'
 adb connect localhost:5555
-adb -s localhost:5555 wait-for-device shell 'while [ "$(getprop sys.boot_completed)" != 1 ]; do sleep 2; done'
 ```
 
 Then name the container by its adb serial. Available from `@e2e-dev/mobile`
@@ -646,8 +646,9 @@ mobile({ platform: 'android', device: 'localhost:5555' })
 The host's kernel needs binder: load it with
 `sudo modprobe binder_linux devices=binder,hwbinder,vndbinder` (on Ubuntu,
 from `linux-modules-extra-$(uname -r)`) when `grep binder /proc/filesystems`
-finds nothing. GitHub's x64 Ubuntu runners have it, so a job can start the
-container in a step before `e2e run`. Hosted CI that refuses `--privileged`,
+finds nothing. GitHub's x64 Ubuntu runners ship the module but don't load
+it, so a job runs that `modprobe` line, then starts the container before
+`e2e run`. Hosted CI that refuses `--privileged`,
 such as Bitbucket Pipelines on Atlassian's machines, can't run redroid: use a
 self-hosted runner there.
 
