@@ -77,17 +77,29 @@ while :; do
     docker logs --tail 40 "$NAME" >&2 2>&1 || true
     fail "container $NAME exited during boot."
   fi
-  adb_t connect "$SERIAL" >/dev/null 2>&1 || true
-  booted=$(adb_t -s "$SERIAL" shell getprop sys.boot_completed 2>/dev/null | tr -d '\r' || true)
+  # Read the boot flag inside the container: adb can list the device long
+  # before its shell answers.
+  booted=$(timeout 10 docker exec "$NAME" getprop sys.boot_completed 2>/dev/null | tr -d '\r' || true)
   [ "$booted" = 1 ] && break
   elapsed=$(( $(date +%s) - start ))
   if [ "$elapsed" -ge "$TIMEOUT" ]; then
-    say "adb devices:"; adb_t devices >&2 2>&1 || true
+    say "host kernel: $(uname -r)"
+    say "binder on the host:"; { grep -w binder /proc/filesystems; ls -l /dev/binder* /dev/binderfs 2>&1; } >&2 || true
+    say "binder and ashmem in dmesg:"; as_root dmesg 2>/dev/null | grep -iE 'binder|ashmem|memfd' | tail -20 >&2 || true
     say "container log:"; docker logs --tail 40 "$NAME" >&2 2>&1 || true
-    say "crash log:"; adb_t -s "$SERIAL" logcat -d -b crash 2>/dev/null | tail -40 >&2 || true
+    say "boot properties:"; timeout 10 docker exec "$NAME" sh -c 'getprop | grep -E "boot|init.svc" | head -60' >&2 2>&1 || true
+    say "logcat (errors):"; timeout 20 docker exec "$NAME" logcat -d '*:E' 2>/dev/null | tail -60 >&2 || true
     fail "Android did not finish booting within ${TIMEOUT}s."
   fi
   [ $(( elapsed % 30 )) -lt 3 ] && say "waiting for boot (${elapsed}s, sys.boot_completed='${booted}')"
+  sleep 2
+done
+
+# Android is up: connect adb, which agent-device drives the device through.
+i=0
+until [ "$(adb_t -s "$SERIAL" get-state 2>/dev/null)" = device ]; do
+  adb_t connect "$SERIAL" >/dev/null 2>&1 || true
+  i=$((i + 1)); [ "$i" -ge 15 ] && fail "adb could not connect to $SERIAL."
   sleep 2
 done
 
