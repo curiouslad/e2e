@@ -404,7 +404,7 @@ the way a user would.
   container (loading `binder_linux` when the kernel has no binder) and waits
   for the boot; `pnpm test` runs the suite. The suite pins what redroid
   lacks (clipboard, simulated location) as `UNSUPPORTED_CAPABILITY`.
-  `mobile.yml`'s `redroid` job runs it on an x64 Ubuntu runner.
+  `.github/workflows/redroid.yml` runs it on an x64 Ubuntu runner.
 - `apps/desktop-testbed` (`@e2e-dev/desktop-testbed`, private) - a native
   AppKit app (`app/macos/main.swift`, built by `pnpm build:app` into
   `build/SignInForm.app`): a sign-in form, and a Controls window with one

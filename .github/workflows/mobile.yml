@@ -369,64 +369,11 @@ jobs:
           if-no-files-found: warn
           retention-days: 7
 
-  # The engine on redroid: Android 15 in a Docker container on the runner's
-  # own kernel, which needs binder (the x64 runners ship binder_linux) and
-  # no KVM or emulator. The suite drives AOSP Settings, which every image
-  # ships, so it needs no app build and runs once, beside the deterministic
-  # suites, whatever the plan says about the agentic one.
-  redroid:
-    name: android redroid
-    needs: changes
-    if: ${{ needs.changes.outputs.suites != '[]' }}
-    runs-on: ubuntu-24.04
-    timeout-minutes: 30
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - uses: pnpm/action-setup@9fd676a19091d4595eefd76e4bd31c97133911f1 # v4.2.0
-      - uses: ./.github/actions/node
-        with:
-          node-version: 26
-          cache: pnpm
-      - uses: ./.github/actions/workspace-install
-        with:
-          agent-device-version: ${{ inputs.agent-device-version }}
-      - name: Build
-        run: pnpm run build
-        env:
-          TURBO_TOKEN: ${{ secrets.TURBO_TOKEN }}
-      - name: Start redroid
-        working-directory: apps/redroid-smoke
-        run: pnpm run redroid:start
-      - name: Run the suite
-        working-directory: apps/redroid-smoke
-        run: pnpm test || node node_modules/e2e/dist/cli/bin.js run --last-failed
-      - name: Upload report
-        if: ${{ !cancelled() }}
-        continue-on-error: true
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: redroid-smoke-report
-          path: apps/redroid-smoke/.e2e/report.json
-          if-no-files-found: warn
-          retention-days: 7
-      - name: Upload artifacts
-        if: ${{ failure() }}
-        continue-on-error: true
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: redroid-smoke
-          path: apps/redroid-smoke/.e2e/results/
-          if-no-files-found: warn
-          retention-days: 7
-      - name: Container log
-        if: ${{ failure() }}
-        run: docker logs --tail 200 e2e-redroid || true
-
   # The one check the ruleset requires from this workflow. A skipped job
   # passes (the change cannot reach it); a failed or cancelled one fails it.
   gate:
     name: mobile gate
-    needs: [changes, ios, android, redroid]
+    needs: [changes, ios, android]
     if: ${{ always() }}
     runs-on: ubuntu-24.04
     timeout-minutes: 5
