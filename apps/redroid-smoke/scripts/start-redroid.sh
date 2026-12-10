@@ -10,6 +10,7 @@
 #   REDROID_WIDTH    1080
 #   REDROID_HEIGHT   2400
 #   REDROID_DPI      420
+#   REDROID_GPU_MODE auto              (host with a GPU in /dev/dri, else guest: software rendering)
 #   REDROID_TIMEOUT  240               (seconds to wait for the boot)
 #
 # The host kernel needs binder. The script loads the binder_linux module when
@@ -24,6 +25,7 @@ PORT=${REDROID_PORT:-5555}
 WIDTH=${REDROID_WIDTH:-1080}
 HEIGHT=${REDROID_HEIGHT:-2400}
 DPI=${REDROID_DPI:-420}
+GPU_MODE=${REDROID_GPU_MODE:-auto}
 TIMEOUT=${REDROID_TIMEOUT:-240}
 SERIAL="localhost:$PORT"
 
@@ -62,13 +64,14 @@ adb_t disconnect "$SERIAL" >/dev/null 2>&1 || true
 docker rm -f "$NAME" >/dev/null 2>&1 || true
 
 say "starting $IMAGE as $NAME on port $PORT"
-# gpu_mode=host renders with the host's software stack, so no GPU is needed;
-# use_memfd replaces /dev/ashmem, which current kernels no longer have.
+# gpu_mode=auto renders on the host's GPU when it has one and in software
+# otherwise (a CI runner has none, and host mode crash-loops surfaceflinger
+# there); use_memfd replaces /dev/ashmem, which current kernels no longer have.
 docker run -d --privileged --name "$NAME" -p "$PORT:5555" "$IMAGE" \
   androidboot.redroid_width="$WIDTH" \
   androidboot.redroid_height="$HEIGHT" \
   androidboot.redroid_dpi="$DPI" \
-  androidboot.redroid_gpu_mode=host \
+  androidboot.redroid_gpu_mode="$GPU_MODE" \
   androidboot.use_memfd=true >/dev/null
 
 start=$(date +%s)
@@ -88,7 +91,8 @@ while :; do
     say "binder and ashmem in dmesg:"; as_root dmesg 2>/dev/null | grep -iE 'binder|ashmem|memfd' | tail -20 >&2 || true
     say "container log:"; docker logs --tail 40 "$NAME" >&2 2>&1 || true
     say "boot properties:"; timeout 10 docker exec "$NAME" sh -c 'getprop | grep -E "boot|init.svc" | head -60' >&2 2>&1 || true
-    say "logcat (errors):"; timeout 20 docker exec "$NAME" logcat -d '*:E' 2>/dev/null | tail -60 >&2 || true
+    say "crash log:"; timeout 20 docker exec "$NAME" logcat -d -b crash 2>/dev/null | tail -40 >&2 || true
+    say "logcat (errors, netd's iptables noise left out):"; timeout 20 docker exec "$NAME" logcat -d '*:E' 2>/dev/null | grep -v IptablesRestoreController | tail -60 >&2 || true
     fail "Android did not finish booting within ${TIMEOUT}s."
   fi
   [ $(( elapsed % 30 )) -lt 3 ] && say "waiting for boot (${elapsed}s, sys.boot_completed='${booted}')"

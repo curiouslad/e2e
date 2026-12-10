@@ -630,7 +630,7 @@ Android 15 image and connect adb to it:
 ```bash
 docker run -d --privileged --name redroid -p 5555:5555 redroid/redroid:15.0.0-latest \
   androidboot.redroid_width=1080 androidboot.redroid_height=2400 androidboot.redroid_dpi=420 \
-  androidboot.redroid_gpu_mode=host androidboot.use_memfd=true
+  androidboot.redroid_gpu_mode=auto androidboot.use_memfd=true
 adb connect localhost:5555
 adb -s localhost:5555 wait-for-device shell 'while [ "$(getprop sys.boot_completed)" != 1 ]; do sleep 2; done'
 ```
