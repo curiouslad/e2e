@@ -652,8 +652,8 @@ such as Bitbucket Pipelines on Atlassian's machines, can't run redroid: use a
 self-hosted runner there.
 
 <Accordion title="What doesn't work on redroid">
-- Android 16 images need `/dev/ashmem`, which current kernels no longer
-  have, and don't boot on them. Use Android 15.
+- The official Android 16 image doesn't boot on standard Linux kernels: it
+  needs ashmem support that only Android's own kernels have. Use Android 15.
 - `context.setLocation` is emulator-only, as on a phone.
 - `context.clipboard()` and `context.setClipboard()` throw
   `UNSUPPORTED_CAPABILITY`: the image has no shell command for the clipboard.
