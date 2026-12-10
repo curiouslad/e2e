@@ -128,7 +128,9 @@ mobile({ platform: 'ios', device: ['iPhone 17', 'iPhone 17 Pro'] });
 - A name picks a simulator or emulator by name, simulator UDID, or emulator
   serial (`emulator-5554`), or a connected phone by name or by the id
   `agent-device devices --platform <platform>` lists it under: its UDID on
-  iOS, its adb serial on Android.
+  iOS, its adb serial on Android, which is `host:port` for a device adb
+  reaches over the network, such as a [redroid](/mobile#android-in-docker)
+  container (`localhost:5555`).
 - A list is a pool: the engine declares one worker per entry and worker slot
   `n` drives the `n`th, so `workers` at or above the pool size runs the
   target's files across every device at once.

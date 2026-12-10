@@ -397,6 +397,14 @@ the way a user would.
   "Committed recordings" under Gotchas. Scenario files are copies: keep
   diffs against the source minimal, and name no company a scenario was
   distilled from.
+- `apps/redroid-smoke` (`@e2e-dev/redroid-smoke`, private) - the
+  `@e2e-dev/mobile` engine on redroid (Android 15 in a Docker container,
+  reached by adb at `localhost:5555`), against the AOSP Settings app every
+  image ships, so it needs no app build. `pnpm redroid:start` starts the
+  container (loading `binder_linux` when the kernel has no binder) and waits
+  for the boot; `pnpm test` runs the suite. The suite pins what redroid
+  lacks (clipboard, simulated location) as `UNSUPPORTED_CAPABILITY`.
+  `.github/workflows/redroid.yml` runs it on an x64 Ubuntu runner.
 - `apps/desktop-testbed` (`@e2e-dev/desktop-testbed`, private) - a native
   AppKit app (`app/macos/main.swift`, built by `pnpm build:app` into
   `build/SignInForm.app`): a sign-in form, and a Controls window with one

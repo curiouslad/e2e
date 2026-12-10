@@ -16,6 +16,8 @@
     "apps/mobile-benchmark/e2e.*.config.ts",
     "apps/mobile-benchmark/tests*/**/*.ts",
     "apps/mobile-benchmark/index.ts",
+    "apps/redroid-smoke/e2e.config.ts",
+    "apps/redroid-smoke/tests/**/*.ts",
     "apps/desktop-testbed/e2e.config.ts",
     "apps/desktop-testbed/e2e.*.config.ts",
     "apps/desktop-testbed/tests*/**/*.ts",

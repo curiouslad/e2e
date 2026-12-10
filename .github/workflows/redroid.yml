@@ -1,0 +1,85 @@
+name: redroid
+
+# The @e2e-dev/mobile engine on redroid: Android 15 in a Docker container on
+# the runner's own kernel, which needs binder (the x64 Ubuntu runners ship
+# binder_linux; the start script loads it) and no KVM or emulator.
+# apps/redroid-smoke drives AOSP Settings, which every image ships, so the
+# job needs no app build. It runs on a pull request that can reach the
+# mobile engine, and by hand from the Actions tab.
+#
+# The paths mirror `mobile` in .github/filters.yml. A workflow-level filter
+# is fine here because no ruleset requires this job: a skipped run leaves no
+# check pending.
+on:
+  pull_request:
+    paths:
+      - '.github/actions/workspace-install/**'
+      - '.github/actions/node/**'
+      - 'packages/e2e/**'
+      - 'packages/core/**'
+      - 'packages/mobile/**'
+      - '!packages/*/tests/**'
+      - '!**/*.md'
+      - 'package.json'
+      - 'pnpm-lock.yaml'
+      - 'pnpm-workspace.yaml'
+      - 'tsconfig.base.json'
+      - 'turbo.json'
+      - 'scripts/**'
+      - 'apps/redroid-smoke/**'
+      - '.github/workflows/redroid.yml'
+  workflow_dispatch:
+
+env:
+  E2E_TELEMETRY_DISABLED: '1'
+  TURBO_TELEMETRY_DISABLED: '1'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  redroid:
+    name: android redroid
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: pnpm/action-setup@9fd676a19091d4595eefd76e4bd31c97133911f1 # v4.2.0
+      - uses: ./.github/actions/node
+        with:
+          node-version: 26
+          cache: pnpm
+      - uses: ./.github/actions/workspace-install
+      - name: Build
+        run: pnpm run build
+      - name: Start redroid
+        working-directory: apps/redroid-smoke
+        run: pnpm run redroid:start
+      - name: Run the suite
+        working-directory: apps/redroid-smoke
+        run: pnpm test || node node_modules/e2e/dist/cli/bin.js run --last-failed
+      - name: Upload report
+        if: ${{ !cancelled() }}
+        continue-on-error: true
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: redroid-smoke-report
+          path: apps/redroid-smoke/.e2e/report.json
+          if-no-files-found: warn
+          retention-days: 7
+      - name: Upload artifacts
+        if: ${{ failure() }}
+        continue-on-error: true
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: redroid-smoke
+          path: apps/redroid-smoke/.e2e/results/
+          if-no-files-found: warn
+          retention-days: 7
+      - name: Container log
+        if: ${{ failure() }}
+        run: docker logs --tail 200 e2e-redroid || true
